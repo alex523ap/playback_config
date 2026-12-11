@@ -13,6 +13,10 @@
     input { width: 100%; padding: 12px; border-radius: 4px; border: 1px solid #444; background: #222; color: #fff; box-sizing: border-box; margin-top: 10px; }
     .settings { margin-bottom: 30px; padding: 20px; border: 1px solid #333; border-radius: 8px; text-align: left; }
     .settings label { font-size: 12px; color: #aaa; }
+    .browser-link { margin-top: 40px; text-align: left; }
+    .browser-link p { font-size: 14px; color: #aaa; }
+    .browser-link .hint { font-size: 12px; color: #e0a040; min-height: 1em; }
+    button.copy { background: #333; color: #fff; border: 1px solid #555; border-radius: 4px; padding: 10px 16px; font-size: 14px; margin-top: 10px; cursor: pointer; }
   </style>
 </head>
 <body>
@@ -26,6 +30,20 @@
 
   <p id="status">Connect your Spotify account</p>
   <div id="action"></div>
+
+  <div id="browserLink" class="settings browser-link" style="display: none;">
+    <label>Log in button not working?</label>
+    <p>Some phone apps block Spotify's login screen. Sign in from your phone's browser instead:</p>
+    <ol style="font-size: 14px; color: #aaa; padding-left: 20px;">
+      <li>Enter your Client ID above.</li>
+      <li>Copy the link below and open it in your browser (keep Playback open on your watch).</li>
+      <li>Log in with Spotify there, then tap <b>Return to Pebble</b>.</li>
+    </ol>
+    <input type="text" id="browserLinkInput" readonly placeholder="Enter your Client ID above first">
+    <p id="browserLinkHint" class="hint"></p>
+    <button class="copy" id="copyLinkBtn" disabled>Copy link</button>
+  </div>
+
   <p id="debug" class="debug"></p>
 
   <script>
@@ -46,6 +64,46 @@
     var clientIdInput = document.getElementById('clientIdInput');
     clientIdInput.value = getQueryParam('client_id') || localStorage.getItem('custom_client_id') || '';
     clientIdInput.onchange = function() { localStorage.setItem('custom_client_id', clientIdInput.value.trim()); };
+
+    // --- Link for signing in from a real browser ---
+    var browserLinkInput = document.getElementById('browserLinkInput');
+    var browserLinkHint = document.getElementById('browserLinkHint');
+    var copyLinkBtn = document.getElementById('copyLinkBtn');
+
+    function updateBrowserLink() {
+      var id = clientIdInput.value.trim();
+      browserLinkInput.value = id ? REDIRECT_URI + '?client_id=' + encodeURIComponent(id) : '';
+      copyLinkBtn.disabled = !id;
+      copyLinkBtn.textContent = 'Copy link';
+      browserLinkHint.textContent = id && !/^[0-9a-f]{32}$/i.test(id)
+        ? 'This doesn\'t look like a Spotify Client ID (32 letters and numbers). Check it before copying.'
+        : '';
+    }
+
+    function copyFallback() {
+      browserLinkInput.focus();
+      browserLinkInput.select();
+      browserLinkInput.setSelectionRange(0, browserLinkInput.value.length);
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) {}
+      return ok;
+    }
+
+    copyLinkBtn.onclick = function() {
+      var link = browserLinkInput.value;
+      if (!link) return;
+      var done = function(ok) {
+        copyLinkBtn.textContent = ok ? 'Copied!' : 'Copy failed: press and hold the link to copy it';
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(link).then(function() { done(true); }, function() { done(copyFallback()); });
+      } else {
+        done(copyFallback());
+      }
+    };
+
+    clientIdInput.addEventListener('input', updateBrowserLink);
+    updateBrowserLink();
 
     function getActiveClientId() {
       return clientIdInput.value.trim() || sessionStorage.getItem('pkce_client_id') || DEFAULT_CLIENT_ID;
@@ -114,6 +172,7 @@
       document.getElementById('status').textContent = 'Auth error: ' + error;
     } else {
       document.getElementById('action').innerHTML = '<button class="btn" id="loginBtn">Log in with Spotify</button>';
+      document.getElementById('browserLink').style.display = 'block';
       document.getElementById('loginBtn').onclick = function() {
         if (!getActiveClientId()) {                                                 
     document.getElementById('status').textContent = 'Enter your Client ID first';                                                                 
